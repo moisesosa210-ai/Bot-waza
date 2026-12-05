@@ -1,1 +1,43 @@
-import a6_0x2d5b07 from'fs';import a6_0x1509aa from'path';import{fileURLToPath}from'url';const __dirname=a6_0x1509aa['dirname'](fileURLToPath(import.meta.url)),commands=new Map();export async function loadCommands(){const _0x341d7e=a6_0x2d5b07['readdirSync'](__dirname)['filter'](_0x1875cb=>_0x1875cb['endsWith']('.js')&&_0x1875cb!=='loader.js'&&_0x1875cb!=='menugrupo.js');for(const _0x64ee3f of _0x341d7e){try{const _0x2fe43a=await import('./'['concat'](_0x64ee3f)),_0x42d022=_0x2fe43a['default'];if(_0x42d022&&_0x42d022['name']){commands['set'](_0x42d022['name'],_0x42d022);if(_0x42d022['aliases']){for(const _0x34d2b5 of _0x42d022['aliases'])commands['set'](_0x34d2b5,_0x42d022);}}}catch(_0x198326){console['error']('[LOADER]\x20Error\x20en\x20'['concat'](_0x64ee3f,':'),_0x198326['message']);}}}export async function handleMessage(_0x1337f7,_0xbd920c){const _0x13d29b=_0xbd920c['message']['conversation']||_0xbd920c['message']['extendedTextMessage']?.['text']||'',_0x462bf1=(_0xbd920c['key']['participant']||_0xbd920c['key']['remoteJid'])['split']('@')[0x0]['split'](':')[0x0],_0x144234=(process.env.ADMIN_NUMBERS||'')['split'](','),_0x4eae80=_0xbd920c['key']['fromMe']||_0x144234['includes'](_0x462bf1);if(!_0x13d29b['startsWith']('.'))return;const _0xdb161d=_0x13d29b['slice'](0x1)['trim']()['split'](/\s+/),_0x3fa23d=_0xdb161d['shift']()['toLowerCase'](),_0x40a819=commands['get'](_0x3fa23d);if(!_0x40a819)return;if(_0x40a819['category']==='admin'&&!_0x4eae80)return _0x1337f7['sendMessage'](_0xbd920c['key']['remoteJid'],{'text':'⛔\x20*ACCESO\x20DENEGADO*\x0aNo\x20tienes\x20permisos\x20de\x20administrador\x20para\x20usar\x20este\x20comando.'},{'quoted':_0xbd920c});try{await _0x40a819['execute']({'sock':_0x1337f7,'msg':_0xbd920c,'args':_0xdb161d,'commands':commands,'sender':_0x462bf1,'isAdmin':_0x4eae80});}catch(_0x151120){console['error']('[LOADER]\x20Error\x20en\x20'['concat'](_0x3fa23d,':'),_0x151120);}}
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const commands = new Map();
+
+export async function loadCommands() {
+  const files = fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && f !== 'loader.js' && f !== 'menugrupo.js');
+  for (const file of files) {
+    try {
+      const mod = await import(`./${file}`);
+      const cmd = mod.default;
+      if (cmd && cmd.name) {
+        commands.set(cmd.name, cmd);
+        if (cmd.aliases) for (const alias of cmd.aliases) commands.set(alias, cmd);
+      }
+    } catch (err) { console.error(`[LOADER] Error en ${file}:`, err.message); }
+  }
+}
+
+export async function handleMessage(sock, msg) {
+  const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+  const sender = (msg.key.participant || msg.key.remoteJid).split('@')[0].split(':')[0];
+  const admins = (process.env.ADMIN_NUMBERS || '').split(',');
+  const isAdmin = msg.key.fromMe || admins.includes(sender);
+
+  if (!text.startsWith('.')) return;
+  
+  const args = text.slice(1).trim().split(/\s+/);
+  const cmdName = args.shift().toLowerCase();
+  const cmd = commands.get(cmdName);
+  
+  if (!cmd) return;
+
+  // 🛑 ÚNICA REGLA: Si el comando es de admin y no lo eres, bloquearlo.
+  if (cmd.category === 'admin' && !isAdmin) {
+      return sock.sendMessage(msg.key.remoteJid, { text: '⛔ *ACCESO DENEGADO*\nNo tienes permisos de administrador para usar este comando.' }, { quoted: msg });
+  }
+
+  // 🟢 Si es un comando normal, se ejecuta sin pedir autorización.
+  try { await cmd.execute({ sock, msg, args, commands, sender, isAdmin }); } 
+  catch (err) { console.error(`[LOADER] Error en ${cmdName}:`, err); }
+}
