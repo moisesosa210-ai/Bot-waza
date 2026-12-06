@@ -1,0 +1,1 @@
+export default{'name':'ping','category':'basico',async 'execute'({sock:_0x29d3f9,msg:_0x351237}){await _0x29d3f9['sendMessage'](_0x351237['key']['remoteJid'],{'text':'🏓\x20Pong!\x20Bot\x20activo.'},{'quoted':_0x351237});}};
