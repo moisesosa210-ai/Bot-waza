@@ -1,1 +1,179 @@
-import'dotenv/config';import a23_0x5cb481,{useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion,Browsers,downloadMediaMessage}from'@whiskeysockets/baileys';import a23_0x97ca58 from'pino';import a23_0x487e8f from'fs';import{loadCommands,handleMessage}from'./commands/loader.js';import{handleAntidelete}from'./commands/antidelete.js';import{esAdminDelGrupo,elBotEsAdmin}from'./commands/_groupUtils.js';import{viewOnceCache}from'./state.js';const sessionDir='sessions/session_'['concat'](process.env.SESSION_NAME||'default');let congelado=![];const DS_DEBUG=process.env.DS_DEBUG==='1',MEDIA_TYPES=['imageMessage','videoMessage','audioMessage'],WRAPPER_KEYS=['ephemeralMessage','viewOnceMessage','viewOnceMessageV2','viewOnceMessageV2Extension'],VIEWONCE_WRAPPERS=new Set(['viewOnceMessage','viewOnceMessageV2','viewOnceMessageV2Extension']),REGEX_LINK=/(https?:\/\/|www\.)\S+/i;function desenvolverViewOnce(_0x471f20,_0x48d3bb=![]){if(!_0x471f20)return null;for(const _0x1aa4c0 of WRAPPER_KEYS){if(_0x471f20[_0x1aa4c0]?.['message'])return desenvolverViewOnce(_0x471f20[_0x1aa4c0]['message'],_0x48d3bb||VIEWONCE_WRAPPERS['has'](_0x1aa4c0));}const _0x24ccb=Object['keys'](_0x471f20)[0x0];if(!_0x24ccb)return null;const _0xe2b98b=_0x471f20[_0x24ccb],_0x23535f=_0x48d3bb||_0xe2b98b?.['viewOnce']===!![];if(_0x23535f&&MEDIA_TYPES['includes'](_0x24ccb))return{'type':_0x24ccb,'content':_0xe2b98b};return null;}function extraerViewOnce(_0x1c204d){if(!_0x1c204d?.['message'])return null;return DS_DEBUG&&console['log']('[DS_DEBUG]\x20claves\x20de\x20nivel\x20superior='['concat'](Object['keys'](_0x1c204d['message'])['join'](','))),desenvolverViewOnce(_0x1c204d['message']);}async function startBot(){if(congelado)return;const {state:_0x48c938,saveCreds:_0x9802f1}=await useMultiFileAuthState(sessionDir),{version:_0x4ae034}=await fetchLatestBaileysVersion(),_0x336019=a23_0x5cb481({'version':_0x4ae034,'auth':_0x48c938,'printQRInTerminal':![],'logger':a23_0x97ca58({'level':'silent'}),'browser':Browsers['android']('Chrome'),'syncFullHistory':![],'connectTimeoutMs':0xea60,'defaultQueryTimeoutMs':0xea60,'keepAliveIntervalMs':0x2710});await loadCommands(),_0x336019['ev']['on']('creds.update',_0x9802f1);let _0x5849c1=![];_0x336019['ev']['on']('connection.update',async _0x1c0708=>{const {connection:_0x1395cd,lastDisconnect:_0x4555b4,qr:_0x24db0d}=_0x1c0708;if(_0x24db0d&&!_0x48c938['creds']['registered']&&!_0x5849c1){_0x5849c1=!![];const _0x460243=process.env.WA_PAIRING_NUMBER||process.env.PHONE_NUMBER;if(_0x460243)try{setTimeout(async()=>{const _0x304fe8=await _0x336019['requestPairingCode'](_0x460243);console['log']('\x0a🔑\x20CÓDIGO:\x20'['concat'](_0x304fe8,'\x0a'));},0xbb8);}catch(_0x1f7309){console['log']('❌\x20Error\x20pidiendo\x20código:\x20'['concat'](_0x1f7309['message']));}}if(_0x1395cd==='close'){const _0x172d3f=_0x4555b4?.['error']?.['output']?.['statusCode'];_0x172d3f===DisconnectReason['loggedOut']||_0x172d3f===0x191?(console['log']('\x0a❌\x20ERROR\x20(Código\x20'['concat'](_0x172d3f,'):\x20WhatsApp\x20rechazó\x20la\x20conexión.')),console['log']('⚠️\x20Reintentando\x20en\x2010\x20minutos\x20(para\x20evitar\x20bloqueo\x20por\x20intentos\x20seguidos)...\x0a'),congelado=!![],setTimeout(()=>{congelado=![],startBot();},0xa*0x3c*0x3e8)):(console['log']('🔄\x20Reconectando\x20en\x205\x20segundos...'),setTimeout(startBot,0x1388));}else _0x1395cd==='open'&&(console['log']('✅\x20BOT\x20CONECTADO\x20A\x20WHATSAPP'),a23_0x487e8f['writeFileSync']('.connected','ok'));}),_0x336019['ev']['on']('messages.upsert',async _0x4e8b6c=>{const _0x37b2aa=_0x4e8b6c['messages'][0x0];if(!_0x37b2aa['message'])return;const _0x45e5ea=_0x37b2aa['key']['remoteJid'],_0x20e3e5=_0x37b2aa['key']['participant']||_0x37b2aa['key']['remoteJid'];try{const _0x1f91e4=extraerViewOnce(_0x37b2aa);if(_0x1f91e4){const _0x2333f1={'key':_0x37b2aa['key'],'message':{[_0x1f91e4['type']]:_0x1f91e4['content']}},_0x1b676f=await downloadMediaMessage(_0x2333f1,'buffer',{},{'logger':console,'reuploadRequest':_0x336019['updateMediaMessage']});if(_0x1b676f){const _0x4e84b9=_0x1f91e4['content']['caption']||'';viewOnceCache['set'](_0x37b2aa['key']['id'],{'buffer':_0x1b676f,'type':_0x1f91e4['type'],'caption':_0x4e84b9});if(viewOnceCache['size']>0x1e)viewOnceCache['delete'](viewOnceCache['keys']()['next']()['value']);console['log']('[VIEW\x20ONCE]\x20💾\x20Capturado\x20('['concat'](_0x1f91e4['type'],')\x20y\x20guardado\x20en\x20RAM.'));}}}catch(_0x117da2){console['log']('[VIEW\x20ONCE]\x20❌\x20Error\x20capturando:\x20'['concat'](_0x117da2['message']));}const _0x55be6e=(process.env.ADMIN_NUMBERS||'')['split'](','),_0x901b5f=(_0x37b2aa['key']['participant']||_0x37b2aa['key']['remoteJid'])['split']('@')[0x0]['split'](':')[0x0],_0x25ceec=_0x37b2aa['key']['fromMe']||_0x55be6e['includes'](_0x901b5f),_0x4acc98=_0x37b2aa['message']['conversation']||_0x37b2aa['message']['extendedTextMessage']?.['text']||'';let _0xc84391={'antidelete':!![],'chat':!![],'antilink':{}};try{_0xc84391=JSON['parse'](a23_0x487e8f['readFileSync']('./src/config.json','utf8'));}catch(_0x5b350a){}if(_0x45e5ea['endsWith']('@g.us')&&_0xc84391['antilink']?.[_0x45e5ea]&&_0x4acc98&&!_0x4acc98['trim']()['startsWith']('.')){if(REGEX_LINK['test'](_0x4acc98)&&!_0x37b2aa['key']['fromMe'])try{const _0x26103a=await esAdminDelGrupo(_0x336019,_0x45e5ea,_0x20e3e5);if(!_0x26103a){const _0x5c8174=await elBotEsAdmin(_0x336019,_0x45e5ea);_0x5c8174&&(await _0x336019['sendMessage'](_0x45e5ea,{'delete':_0x37b2aa['key']}),await _0x336019['sendMessage'](_0x45e5ea,{'text':'🚫\x20@'['concat'](_0x901b5f,'\x20tu\x20mensaje\x20con\x20link\x20fue\x20eliminado\x20(antilink\x20activo).'),'mentions':[_0x20e3e5]}));return;}}catch(_0x55e7a2){console['log']('[antilink]\x20Error:\x20'['concat'](_0x55e7a2['message']));}}if(_0xc84391['chat']===![]){if(_0x25ceec&&_0x4acc98['trim']()['toLowerCase']()==='.chat\x20on')await handleMessage(_0x336019,_0x37b2aa);return;}try{if(_0xc84391['antidelete'])await handleAntidelete(_0x336019,_0x37b2aa);await handleMessage(_0x336019,_0x37b2aa);}catch(_0x1520cb){console['log']('[RED]\x20Error\x20ignorado:\x20'['concat'](_0x1520cb['message']));}});}startBot();
+import 'dotenv/config';
+import makeWASocket, {
+    useMultiFileAuthState,
+    DisconnectReason,
+    fetchLatestBaileysVersion,
+    Browsers,
+    downloadMediaMessage
+} from '@whiskeysockets/baileys';
+import pino from 'pino';
+import fs from 'fs';
+import { loadCommands, handleMessage } from './commands/loader.js';
+import { handleAntidelete } from './commands/antidelete.js';
+import { esAdminDelGrupo, elBotEsAdmin } from './commands/_groupUtils.js';
+import { onConnectionOpen } from './commands/license.js';
+import { viewOnceCache } from './state.js';
+
+const sessionDir = `sessions/session_${process.env.SESSION_NAME || 'default'}`;
+let congelado = false;
+
+const DS_DEBUG = process.env.DS_DEBUG === '1';
+const MEDIA_TYPES = ['imageMessage', 'videoMessage', 'audioMessage'];
+const WRAPPER_KEYS = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'];
+const VIEWONCE_WRAPPERS = new Set(['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension']);
+const REGEX_LINK = /(https?:\/\/|www\.)\S+/i;
+
+function desenvolverViewOnce(message, yaEsViewOnce = false) {
+    if (!message) return null;
+    for (const key of WRAPPER_KEYS) {
+        if (message[key]?.message) {
+            return desenvolverViewOnce(message[key].message, yaEsViewOnce || VIEWONCE_WRAPPERS.has(key));
+        }
+    }
+    const type = Object.keys(message)[0];
+    if (!type) return null;
+    const content = message[type];
+    const esViewOnce = yaEsViewOnce || content?.viewOnce === true;
+    if (esViewOnce && MEDIA_TYPES.includes(type)) {
+        return { type, content };
+    }
+    return null;
+}
+
+function extraerViewOnce(msg) {
+    if (!msg?.message) return null;
+    if (DS_DEBUG) {
+        console.log(`[DS_DEBUG] claves de nivel superior=${Object.keys(msg.message).join(',')}`);
+    }
+    return desenvolverViewOnce(msg.message);
+}
+
+async function startBot() {
+    if (congelado) return;
+
+    const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+    const { version } = await fetchLatestBaileysVersion();
+
+    const sock = makeWASocket({
+        version,
+        auth: state,
+        printQRInTerminal: false,
+        logger: pino({ level: 'silent' }),
+        browser: Browsers.android('Chrome'),
+        syncFullHistory: false,
+        connectTimeoutMs: 60000,
+        defaultQueryTimeoutMs: 60000,
+        keepAliveIntervalMs: 10000
+    });
+
+    await loadCommands();
+    sock.ev.on('creds.update', saveCreds);
+
+    let pedido = false;
+
+    sock.ev.on('connection.update', async (update) => {
+        const { connection, lastDisconnect, qr } = update;
+
+        if (qr && !state.creds.registered && !pedido) {
+            pedido = true;
+            const phone = process.env.WA_PAIRING_NUMBER || process.env.PHONE_NUMBER;
+            if (phone) {
+                try {
+                    setTimeout(async () => {
+                        const code = await sock.requestPairingCode(phone);
+                        console.log(`\n🔑 CÓDIGO: ${code}\n`);
+                    }, 3000);
+                } catch (e) {
+                    console.log(`❌ Error pidiendo código: ${e.message}`);
+                }
+            }
+        }
+
+        if (connection === 'close') {
+            const statusCode = lastDisconnect?.error?.output?.statusCode;
+            if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
+                console.log(`\n❌ ERROR (Código ${statusCode}): WhatsApp rechazó la conexión.`);
+                console.log(`⚠️ Reintentando en 10 minutos (para evitar bloqueo por intentos seguidos)...\n`);
+                congelado = true;
+                setTimeout(() => { congelado = false; startBot(); }, 10 * 60 * 1000);
+            } else {
+                console.log('🔄 Reconectando en 5 segundos...');
+                setTimeout(startBot, 5000);
+            }
+        } else if (connection === 'open') {
+            console.log('✅ BOT CONECTADO A WHATSAPP');
+            fs.writeFileSync('.connected', 'ok');
+            try { await onConnectionOpen(sock); } catch (e) { console.log(`[LICENCIA] Error: ${e.message}`); }
+        }
+    });
+
+    sock.ev.on('messages.upsert', async m => {
+        const msg = m.messages[0];
+        if (!msg.message) return;
+
+        const jid = msg.key.remoteJid;
+        const participantJid = msg.key.participant || msg.key.remoteJid;
+
+        // RADAR DE "VER UNA VEZ": captura antes de que expire
+        try {
+            const vo = extraerViewOnce(msg);
+            if (vo) {
+                const fakeMsg = { key: msg.key, message: { [vo.type]: vo.content } };
+                const buffer = await downloadMediaMessage(fakeMsg, 'buffer', {}, { logger: console, reuploadRequest: sock.updateMediaMessage });
+                if (buffer) {
+                    const caption = vo.content.caption || '';
+                    viewOnceCache.set(msg.key.id, { buffer, type: vo.type, caption });
+                    if (viewOnceCache.size > 30) viewOnceCache.delete(viewOnceCache.keys().next().value);
+                    console.log(`[VIEW ONCE] 💾 Capturado (${vo.type}) y guardado en RAM.`);
+                }
+            }
+        } catch (e) {
+            console.log(`[VIEW ONCE] ❌ Error capturando: ${e.message}`);
+        }
+
+        const admins = (process.env.ADMIN_NUMBERS || '').split(',');
+        const sender = (msg.key.participant || msg.key.remoteJid).split('@')[0].split(':')[0];
+        const isAdmin = msg.key.fromMe || admins.includes(sender);
+        const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+
+        let config = { antidelete: true, chat: true, antilink: {} };
+        try { config = JSON.parse(fs.readFileSync('./src/config.json', 'utf8')); } catch (e) {}
+
+        // VIGÍA DE ANTILINK: solo en grupos, solo si está activado para ese grupo,
+        // y nunca sobre comandos (texto que empieza con "."), para no romper .yt/.tiktok/etc.
+        if (jid.endsWith('@g.us') && config.antilink?.[jid] && text && !text.trim().startsWith('.')) {
+            if (REGEX_LINK.test(text) && !msg.key.fromMe) {
+                try {
+                    const esAdmin = await esAdminDelGrupo(sock, jid, participantJid);
+                    if (!esAdmin) {
+                        const botAdmin = await elBotEsAdmin(sock, jid);
+                        if (botAdmin) {
+                            await sock.sendMessage(jid, { delete: msg.key });
+                            await sock.sendMessage(jid, {
+                                text: `🚫 @${sender} tu mensaje con link fue eliminado (antilink activo).`,
+                                mentions: [participantJid]
+                            });
+                        }
+                        return;
+                    }
+                } catch (e) {
+                    console.log(`[antilink] Error: ${e.message}`);
+                }
+            }
+        }
+
+        if (config.chat === false) {
+            if (isAdmin && text.trim().toLowerCase() === '.chat on') await handleMessage(sock, msg);
+            return;
+        }
+
+        try {
+            if (config.antidelete) await handleAntidelete(sock, msg);
+            await handleMessage(sock, msg);
+        } catch (err) {
+            console.log(`[RED] Error ignorado: ${err.message}`);
+        }
+    });
+}
+
+startBot();

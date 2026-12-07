@@ -1,1 +1,58 @@
-import a11_0x71a5c2 from'fs';import a11_0x60e300 from'path';import{fileURLToPath}from'url';const __dirname=a11_0x60e300['dirname'](fileURLToPath(import.meta.url)),commands=new Map();export async function loadCommands(){const _0x548306=a11_0x71a5c2['readdirSync'](__dirname)['filter'](_0x1e36a4=>_0x1e36a4['endsWith']('.js')&&_0x1e36a4!=='loader.js'&&_0x1e36a4!=='menugrupo.js');for(const _0x496db3 of _0x548306){try{const _0x436506=await import('./'['concat'](_0x496db3)),_0x4502f5=_0x436506['default'];if(_0x4502f5&&_0x4502f5['name']){commands['set'](_0x4502f5['name'],_0x4502f5);if(_0x4502f5['aliases']){for(const _0x27b17c of _0x4502f5['aliases'])commands['set'](_0x27b17c,_0x4502f5);}}}catch(_0x5edfbe){console['error']('[LOADER]\x20Error\x20en\x20'['concat'](_0x496db3,':'),_0x5edfbe['message']);}}}export async function handleMessage(_0x2fc428,_0x170697){const _0x24a779=_0x170697['message']['conversation']||_0x170697['message']['extendedTextMessage']?.['text']||'',_0x4bd8b1=(_0x170697['key']['participant']||_0x170697['key']['remoteJid'])['split']('@')[0x0]['split'](':')[0x0],_0x481792=(process.env.ADMIN_NUMBERS||'')['split'](','),_0x8c2402=_0x170697['key']['fromMe']||_0x481792['includes'](_0x4bd8b1);if(!_0x24a779['startsWith']('.'))return;const _0x46eb39=_0x24a779['slice'](0x1)['trim']()['split'](/\s+/),_0xf2f7ff=_0x46eb39['shift']()['toLowerCase'](),_0x304505=commands['get'](_0xf2f7ff);if(!_0x304505)return;if(_0x304505['category']==='admin'&&!_0x8c2402)return _0x2fc428['sendMessage'](_0x170697['key']['remoteJid'],{'text':'⛔\x20*ACCESO\x20DENEGADO*\x0aNo\x20tienes\x20permisos\x20de\x20administrador\x20para\x20usar\x20este\x20comando.'},{'quoted':_0x170697});try{await _0x304505['execute']({'sock':_0x2fc428,'msg':_0x170697,'args':_0x46eb39,'commands':commands,'sender':_0x4bd8b1,'isAdmin':_0x8c2402});}catch(_0x46cca4){console['error']('[LOADER]\x20Error\x20en\x20'['concat'](_0xf2f7ff,':'),_0x46cca4);}}
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { handleAdminReply, handleLicenseToken, estado as estadoLicencia, avisoNoAutorizado } from './license.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const commands = new Map();
+
+export async function loadCommands() {
+  const files = fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && f !== 'loader.js' && f !== 'menugrupo.js');
+  for (const file of files) {
+    try {
+      const mod = await import(`./${file}`);
+      const cmd = mod.default;
+      if (cmd && cmd.name) {
+        commands.set(cmd.name, cmd);
+        if (cmd.aliases) for (const alias of cmd.aliases) commands.set(alias, cmd);
+      }
+    } catch (err) { console.error(`[LOADER] Error en ${file}:`, err.message); }
+  }
+}
+
+export async function handleMessage(sock, msg) {
+  const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+  const sender = (msg.key.participant || msg.key.remoteJid).split('@')[0].split(':')[0];
+  const admins = (process.env.ADMIN_NUMBERS || '').split(',');
+  const isAdmin = msg.key.fromMe || admins.includes(sender);
+
+  // 🔐 Intercepta el código de licencia firmado que manda el administrador (no empieza con ".")
+  if (await handleLicenseToken(sock, msg, text)) return;
+
+  // 🔐 Intercepta la respuesta rápida del admin (solo un número, o "si") a un pedido pendiente
+  if (await handleAdminReply(sock, msg, text)) return;
+
+  if (!text.startsWith('.')) return;
+
+  const args = text.slice(1).trim().split(/\s+/);
+  const cmdName = args.shift().toLowerCase();
+  const cmd = commands.get(cmdName);
+
+  if (!cmd) return;
+
+  // 🛑 Si el comando es de admin y no lo eres, bloquearlo.
+  if (cmd.category === 'admin' && !isAdmin) {
+      return sock.sendMessage(msg.key.remoteJid, { text: '⛔ *ACCESO DENEGADO*\nNo tienes permisos de administrador para usar este comando.' }, { quoted: msg });
+  }
+
+  // 🔒 GATE DE LICENCIA: en un bot distribuido (Termux de un cliente), si no eres
+  // admin, necesitas una licencia activa para usar cualquier comando normal.
+  if (!isAdmin && !estadoLicencia().ok) {
+      await avisoNoAutorizado(sock, msg);
+      return;
+  }
+
+  // 🟢 Si es un comando normal y tienes acceso, se ejecuta.
+  try { await cmd.execute({ sock, msg, args, commands, sender, isAdmin }); }
+  catch (err) { console.error(`[LOADER] Error en ${cmdName}:`, err); }
+}

@@ -1,1 +1,33 @@
-import a1_0x5c6642 from'fs';export default{'name':'antidelete','aliases':['antidel','anti'],'category':'admin',async 'execute'({sock:_0x2de220,msg:_0x49488f,args:_0x54d3f2,isAdmin:_0x4376c7}){if(!_0x4376c7)return;const _0x579a54=_0x49488f['key']['remoteJid'],_0x2b94fd=_0x54d3f2[0x0]?.['toLowerCase']();if(_0x2b94fd!=='on'&&_0x2b94fd!=='off')return _0x2de220['sendMessage'](_0x579a54,{'text':'⚠️\x20Uso:\x20*.antidelete\x20on*\x20o\x20*.antidelete\x20off*'},{'quoted':_0x49488f});let _0x27ccb7={'antidelete':!![],'chat':!![]};try{_0x27ccb7=JSON['parse'](a1_0x5c6642['readFileSync']('./src/config.json','utf8'));}catch(_0x1ce68d){}_0x27ccb7['antidelete']=_0x2b94fd==='on',a1_0x5c6642['writeFileSync']('./src/config.json',JSON['stringify'](_0x27ccb7)),await _0x2de220['sendMessage'](_0x579a54,{'text':'✅\x20Antidelete:\x20*'['concat'](_0x2b94fd==='on'?'ENCENDIDO\x20🟢':'APAGADO\x20🔴','*')},{'quoted':_0x49488f});}};
+import fs from 'fs';
+export default {
+  name: 'antidelete',
+  aliases: ['antidel', 'anti'],
+  category: 'admin',
+  async execute({ sock, msg, args, isAdmin }) {
+    if (!isAdmin) return;
+    const jid = msg.key.remoteJid;
+    const action = args[0]?.toLowerCase();
+
+    let config = { antidelete: true, chat: true, antideleteModo: 'publico' };
+    try { config = JSON.parse(fs.readFileSync('./src/config.json', 'utf8')); } catch(e) {}
+
+    if (action === 'on' || action === 'off') {
+      config.antidelete = (action === 'on');
+      fs.writeFileSync('./src/config.json', JSON.stringify(config));
+      return sock.sendMessage(jid, { text: `✅ Antidelete: *${action === 'on' ? 'ENCENDIDO 🟢' : 'APAGADO 🔴'}*` }, { quoted: msg });
+    }
+
+    if (action === 'privado' || action === 'publico') {
+      config.antideleteModo = action;
+      fs.writeFileSync('./src/config.json', JSON.stringify(config));
+      const detalle = action === 'privado'
+        ? 'Los avisos te llegarán *solo a ti*, por tu propio chat.'
+        : 'Los avisos se mostrarán *en el mismo chat* donde se borró.';
+      return sock.sendMessage(jid, { text: `✅ Modo antidelete: *${action.toUpperCase()}*\n${detalle}` }, { quoted: msg });
+    }
+
+    return sock.sendMessage(jid, {
+      text: '⚠️ Uso:\n*.antidelete on* / *off* — prender o apagar\n*.antidelete privado* / *publico* — dónde se avisa'
+    }, { quoted: msg });
+  }
+};
