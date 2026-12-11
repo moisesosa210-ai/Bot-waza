@@ -1,5 +1,3 @@
-// Licencia por WhatsApp: el bot solo funciona si el administrador envía un
-// código firmado. No requiere servidor: todo viaja como mensajes de WhatsApp.
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -29,8 +27,6 @@ function publicKey() {
   catch { return null; }
 }
 
-// Es "maestro" (puede firmar licencias) solo si tiene la llave privada que
-// corresponde a la llave pública incluida en el código de todos los bots.
 export function isMaster() {
   if (masterCache !== null) return masterCache;
   masterCache = false;
@@ -62,7 +58,6 @@ function verificar(token) {
   } catch { return null; }
 }
 
-// Estado del bot DISTRIBUIDO (Termux de un cliente): revisa su propio token guardado.
 export function estado() {
   if (isMaster()) return { ok: true, motivo: 'maestro' };
   const pl = verificar(leer().token);
@@ -85,7 +80,6 @@ function textoEstado(e, idMostrado) {
 }
 export { textoEstado };
 
-// Al conectar: si no está autorizado, avisa al dueño del número y al administrador.
 export async function onConnectionOpen(sock) {
   ownNumber = String(sock.user?.id || '').split(':')[0].split('@')[0];
   ownName = sock.user?.name || '';
@@ -94,7 +88,7 @@ export async function onConnectionOpen(sock) {
 
   const lic = leer();
   const ahora = Date.now();
-  if (lic.lastRequest && ahora - lic.lastRequest < 12 * 3600 * 1000) return; // no repetir antes de 12h
+  if (lic.lastRequest && ahora - lic.lastRequest < 12 * 3600 * 1000) return;
   lic.lastRequest = ahora;
   guardar(lic);
 
@@ -109,8 +103,6 @@ export async function onConnectionOpen(sock) {
   }
 }
 
-// Pedido pendiente de aprobación: permite que el admin responda solo con un
-// número de días (o "si"/"ok" para el default de 30), sin escribir el comando completo.
 const PEND_FILE = path.join(DATA_DIR, 'pendiente.json');
 function leerPendiente() { try { return JSON.parse(fs.readFileSync(PEND_FILE, 'utf8')); } catch { return null; } }
 function guardarPendiente(p) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(PEND_FILE, JSON.stringify(p)); }
@@ -118,20 +110,23 @@ function borrarPendiente() { try { fs.unlinkSync(PEND_FILE); } catch {} }
 
 export async function handleAdminReply(sock, msg, text) {
   if (!isMaster() || !msg.key.fromMe) return false;
+
+  // 🔥 LA CORRECCIÓN: Solo leer respuestas si estamos en el chat privado del Master
+  const propioJid = `${MASTER_NUMBER}@s.whatsapp.net`;
+  if (msg.key.remoteJid !== propioJid) return false;
+
   const pend = leerPendiente();
-  if (!pend || Date.now() - pend.ts > 24 * 3600 * 1000) return false; // vence a las 24h
+  if (!pend || Date.now() - pend.ts > 24 * 3600 * 1000) return false;
 
   const t = text.trim().toLowerCase();
   let dias = null;
   if (/^\d{1,4}$/.test(t)) dias = parseInt(t, 10);
-  else if (['si', 'sí', 'ok', 'dale', 'yes'].includes(t)) dias = 30; // default acordado
+  else if (['si', 'sí', 'ok', 'dale', 'yes'].includes(t)) dias = 30;
 
-  if (dias === null) return false; // no es una respuesta de aprobación, se ignora
+  if (dias === null) return false;
 
   const exp = dias === 0 ? 0 : Date.now() + dias * 86400000;
 
-  // Si el pendiente es de un cliente DISTRIBUIDO (tiene su propio código Termux), le mandamos
-  // el token firmado. Si es alguien que te escribió directo a VOS, solo se activa en el registro.
   if (!pend.directo) {
     const token = signToken({ t: 'act', n: pend.numero, exp, ts: Date.now() });
     await sock.sendMessage(`${pend.numero}@s.whatsapp.net`, { text: token });
@@ -163,7 +158,6 @@ export function pendienteDe(numero) {
   return null;
 }
 
-// Avisa si alguien intenta usar un comando sin estar autorizado (con límite para no spamear).
 const ultimoAviso = new Map();
 export async function avisoNoAutorizado(sock, msg, idMostrado, motivo = { motivo: 'sin_licencia' }) {
   const jid = msg.key.remoteJid;
@@ -173,8 +167,6 @@ export async function avisoNoAutorizado(sock, msg, idMostrado, motivo = { motivo
   await sock.sendMessage(jid, { text: textoEstado(motivo, idMostrado) }, { quoted: msg });
 }
 
-// Cuando alguien escribe DIRECTO al bot maestro (no es un bot distribuido): registra el
-// pedido y avisa al admin, igual que onConnectionOpen pero para este otro caso.
 export async function registrarPendienteDirecto(sock, numero, nombre) {
   const registro = leerRegistroExterno();
   const yaExiste = registro[numero];
@@ -194,23 +186,21 @@ export async function registrarPendienteDirecto(sock, numero, nombre) {
   }
 }
 
-// Recibe el código firmado que manda el administrador (activación o revocación) — solo aplica
-// a bots DISTRIBUIDOS (Termux de un cliente), nunca al bot maestro.
 export async function handleLicenseToken(sock, msg, text) {
   const m = text.match(/LIC1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
   if (!m) return false;
-  if (msg.key.fromMe) return true; // es el propio admin enviando, no procesar como cliente
-  if (isMaster()) return true; // el bot maestro nunca procesa tokens para sí mismo
+  if (msg.key.fromMe) return true;
+  if (isMaster()) return true;
 
   const pl = verificar(m[0]);
   if (!pl) return true;
 
   ownNumber = ownNumber || String(sock.user?.id || '').split(':')[0].split('@')[0];
-  if (pl.n !== ownNumber) return true; // firma válida pero para otro número, se ignora
+  if (pl.n !== ownNumber) return true;
 
   const lic = leer();
   const previo = verificar(lic.token);
-  if (previo && pl.ts <= previo.ts) return true; // código viejo, evita reutilizar uno anterior
+  if (previo && pl.ts <= previo.ts) return true;
 
   lic.token = m[0];
   guardar(lic);
