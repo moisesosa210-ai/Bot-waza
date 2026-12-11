@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { handleAdminReply, handleLicenseToken, estado as estadoLicencia, avisoNoAutorizado, isMaster } from './license.js';
+import { handleAdminReply, handleLicenseToken, estado as estadoLicencia, avisoNoAutorizado, isMaster, registrarPendienteDirecto } from './license.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const commands = new Map();
@@ -22,11 +22,7 @@ export async function loadCommands() {
 
 export async function handleMessage(sock, msg) {
   const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
-  
-  // ARREGLO DEL LID: Recupera el número real
-  const rawSender = msg.key.participantAlt || msg.key.remoteJidAlt || msg.key.participant || msg.key.remoteJid;
-  const sender = rawSender.split('@')[0].split(':')[0];
-  
+  const sender = (msg.key.participantAlt || msg.key.participant || msg.key.remoteJid).split('@')[0].split(':')[0];
   const admins = (process.env.ADMIN_NUMBERS || '').split(',');
   const isAdmin = msg.key.fromMe || admins.includes(sender);
 
@@ -42,7 +38,7 @@ export async function handleMessage(sock, msg) {
   if (!cmd) return;
 
   if (cmd.category === 'admin' && !isAdmin) {
-      return sock.sendMessage(msg.key.remoteJid, { text: '⛔ *ACCESO DENEGADO*\nNo tienes permisos de administrador para usar este comando.' }, { quoted: msg });
+      return sock.sendMessage(msg.key.remoteJid, { text: '⛔ *ACCESO DENEGADO*\nNo tienes permisos de administrador.' }, { quoted: msg });
   }
 
   if (!isAdmin && !isMaster()) {

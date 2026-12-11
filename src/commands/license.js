@@ -10,16 +10,10 @@ const LIC_FILE = path.join(DATA_DIR, 'license.json');
 const KEY_FILE = process.env.LICENSE_KEY_FILE || path.join(process.env.HOME || '/root', '.bot-master', 'master_private.pem');
 
 let ownNumber = '';
-let ownName = '';
 let masterCache = null;
 
 const leer = () => { try { return JSON.parse(fs.readFileSync(LIC_FILE, 'utf8')); } catch { return {}; } };
-function guardar(o) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const t = LIC_FILE + '.tmp';
-  fs.writeFileSync(t, JSON.stringify(o, null, 2));
-  fs.renameSync(t, LIC_FILE);
-}
+function guardar(o) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(LIC_FILE, JSON.stringify(o, null, 2)); }
 const dia = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 function publicKey() {
@@ -70,11 +64,18 @@ export function estado() {
 export const isLicensed = () => estado().ok;
 
 function textoEstado(e, idMostrado) {
-  if (e.motivo === 'vencida') return `┌───────────────────────┐\n│   ⏰ *LICENCIA VENCIDA*   │\n└───────────────────────┘\n\n👉 Tu ID: \`${idMostrado}\`\nContacta al administrador.`;
-  if (e.motivo === 'revocada') return `┌───────────────────────┐\n│  🚫 *ACCESO SUSPENDIDO*  │\n└───────────────────────┘\n\nContacta al administrador.`;
-  return `╭───────────────────────╮\n│  🔒 *BOT NO AUTORIZADO*  │\n╰───────────────────────╯\n\n👉 Tu ID: \`${idMostrado}\`\n\n⏳ Espera a que el administrador te active.`;
+  if (e.motivo === 'vencida') return `⏰ *LICENCIA VENCIDA*\n👉 Tu ID: \`${idMostrado}\`\nContacta al administrador.`;
+  if (e.motivo === 'revocada') return `🚫 *ACCESO SUSPENDIDO*\nContacta al administrador.`;
+  return `🔒 *BOT NO AUTORIZADO*\n👉 Tu ID: \`${idMostrado}\`\n\n⏳ Espera a que el administrador te active.`;
 }
 export { textoEstado };
+
+export async function onConnectionOpen(sock) {
+  ownNumber = String(sock.user?.id || '').split(':')[0].split('@')[0];
+  const e = estado();
+  if (e.ok) return;
+  await sock.sendMessage(`${ownNumber}@s.whatsapp.net`, { text: textoEstado(e, ownNumber) });
+}
 
 const PEND_FILE = path.join(DATA_DIR, 'pendiente.json');
 function leerPendiente() { try { return JSON.parse(fs.readFileSync(PEND_FILE, 'utf8')); } catch { return null; } }
@@ -82,9 +83,7 @@ function guardarPendiente(p) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.w
 function borrarPendiente() { try { fs.unlinkSync(PEND_FILE); } catch {} }
 
 export async function handleAdminReply(sock, msg, text) {
-  // ARREGLO: Solo importa que lo mande el dueño del teléfono (fromMe), no importa en qué chat esté.
   if (!isMaster() || !msg.key.fromMe) return false;
-
   const pend = leerPendiente();
   if (!pend || Date.now() - pend.ts > 24 * 3600 * 1000) return false;
 
@@ -92,45 +91,30 @@ export async function handleAdminReply(sock, msg, text) {
   let dias = null;
   if (/^\d{1,4}$/.test(t)) dias = parseInt(t, 10);
   else if (['si', 'sí', 'ok', 'dale', 'yes'].includes(t)) dias = 30;
-
   if (dias === null) return false;
 
   const exp = dias === 0 ? 0 : Date.now() + dias * 86400000;
-
   if (!pend.directo) {
-    const token = signToken({ t: 'act', n: pend.numero, exp, ts: Date.now() });
-    await sock.sendMessage(`${pend.numero}@s.whatsapp.net`, { text: token });
+    await sock.sendMessage(`${pend.numero}@s.whatsapp.net`, { text: signToken({ t: 'act', n: pend.numero, exp, ts: Date.now() }) });
   } else {
-    await sock.sendMessage(`${pend.numero}@s.whatsapp.net`, {
-      text: `╭─────────────────────────╮\n│ 🎉 *¡ACTIVACIÓN EXITOSA!* │\n╰─────────────────────────╯\n\nYa estás autorizado ✅\n▸ Vence: *${exp ? dia(exp) : 'sin vencimiento'}*\n\n👉 Escribe *.menu* para empezar.`,
-    });
+    await sock.sendMessage(`${pend.numero}@s.whatsapp.net`, { text: `🎉 *¡ACTIVACIÓN EXITOSA!*\nEscribe *.menu*` });
   }
-
-  const registro = leerRegistroExterno();
-  registro[pend.numero] = { estado: 'activo', vence: exp || null, diasOtorgados: dias, ultimaAccion: new Date().toISOString() };
-  guardarRegistroExterno(registro);
+  
   borrarPendiente();
-
   const vence = exp ? dia(exp) : 'sin vencimiento';
   await sock.sendMessage(msg.key.remoteJid, { text: `✅ Aprobado *${pend.numero}* por *${dias} días* (vence: ${vence}).` }, { quoted: msg });
   return true;
 }
 
-let leerRegistroExterno = () => ({});
-let guardarRegistroExterno = () => {};
-export function conectarRegistro(leer, guardar) { leerRegistroExterno = leer; guardarRegistroExterno = guardar; }
+export async function avisoNoAutorizado(sock, msg, idMostrado, motivo) {
+  await sock.sendMessage(msg.key.remoteJid, { text: textoEstado(motivo, idMostrado) }, { quoted: msg });
+}
 
 export async function registrarPendienteDirecto(sock, numero, nombre) {
-  const registro = leerRegistroExterno();
-  if (!registro[numero]) {
-    registro[numero] = { estado: 'pendiente', vence: null, ultimaAccion: new Date().toISOString() };
-    guardarRegistroExterno(registro);
-  }
   guardarPendiente({ numero, directo: true, ts: Date.now() });
-
   if (MASTER_NUMBER) {
     await sock.sendMessage(`${MASTER_NUMBER}@s.whatsapp.net`, {
-      text: `╭─────────────────────────╮\n│  📩 *SOLICITUD DE ACCESO*  │\n╰─────────────────────────╯\n\n▸ Número: *${numero}*\n▸ Nombre: ${nombre || '—'}\n\n👉 *Responde con los días* o \`si\` para 30 días.\n\n\`.licencia ${numero} 60\``,
+      text: `📩 *SOLICITUD DE ACCESO*\n▸ Número: *${numero}*\n▸ Nombre: ${nombre || '—'}\n\n👉 Responde con los días o \`si\` para 30 días.`
     });
   }
 }
@@ -138,16 +122,12 @@ export async function registrarPendienteDirecto(sock, numero, nombre) {
 export async function handleLicenseToken(sock, msg, text) {
   const m = text.match(/LIC1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
   if (!m || msg.key.fromMe || isMaster()) return false;
-
   const pl = verificar(m[0]);
   if (!pl) return true;
-
   ownNumber = ownNumber || String(sock.user?.id || '').split(':')[0].split('@')[0];
   if (pl.n !== ownNumber) return true;
-
+  
   const lic = leer();
-  if (verificar(lic.token) && pl.ts <= verificar(lic.token).ts) return true;
-
   lic.token = m[0];
   guardar(lic);
   await sock.sendMessage(`${ownNumber}@s.whatsapp.net`, { text: `🎉 *¡ACTIVACIÓN EXITOSA!*\nEscribe *.menu*` });
