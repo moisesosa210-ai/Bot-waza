@@ -70,38 +70,11 @@ export function estado() {
 export const isLicensed = () => estado().ok;
 
 function textoEstado(e, idMostrado) {
-  if (e.motivo === 'vencida') {
-    return `┌───────────────────────┐\n│   ⏰ *LICENCIA VENCIDA*   │\n└───────────────────────┘\n\n👉 Tu ID: \`${idMostrado}\`\nContacta al administrador para renovar.`;
-  }
-  if (e.motivo === 'revocada') {
-    return `┌───────────────────────┐\n│  🚫 *ACCESO SUSPENDIDO*  │\n└───────────────────────┘\n\nContacta al administrador.`;
-  }
-  return `╭───────────────────────╮\n│  🔒 *BOT NO AUTORIZADO*  │\n╰───────────────────────╯\n\n👉 Tu ID: \`${idMostrado}\`\n\n⏳ Espera a que el administrador te active.\nCuando esté listo, te llegará un mensaje de confirmación aquí mismo. ✅`;
+  if (e.motivo === 'vencida') return `┌───────────────────────┐\n│   ⏰ *LICENCIA VENCIDA*   │\n└───────────────────────┘\n\n👉 Tu ID: \`${idMostrado}\`\nContacta al administrador.`;
+  if (e.motivo === 'revocada') return `┌───────────────────────┐\n│  🚫 *ACCESO SUSPENDIDO*  │\n└───────────────────────┘\n\nContacta al administrador.`;
+  return `╭───────────────────────╮\n│  🔒 *BOT NO AUTORIZADO*  │\n╰───────────────────────╯\n\n👉 Tu ID: \`${idMostrado}\`\n\n⏳ Espera a que el administrador te active.`;
 }
 export { textoEstado };
-
-export async function onConnectionOpen(sock) {
-  ownNumber = String(sock.user?.id || '').split(':')[0].split('@')[0];
-  ownName = sock.user?.name || '';
-  const e = estado();
-  if (e.ok) return;
-
-  const lic = leer();
-  const ahora = Date.now();
-  if (lic.lastRequest && ahora - lic.lastRequest < 12 * 3600 * 1000) return;
-  lic.lastRequest = ahora;
-  guardar(lic);
-
-  await sock.sendMessage(`${ownNumber}@s.whatsapp.net`, { text: textoEstado(e, ownNumber) });
-
-  if (MASTER_NUMBER) {
-    guardarPendiente({ numero: ownNumber, directo: false, ts: Date.now() });
-    const motivo = { vencida: '⏰ Licencia vencida', revocada: '🚫 Acceso suspendido' }[e.motivo] || '🆕 Nuevo cliente';
-    await sock.sendMessage(`${MASTER_NUMBER}@s.whatsapp.net`, {
-      text: `╭─────────────────────────╮\n│  📩 *SOLICITUD DE ACCESO*  │\n╰─────────────────────────╯\n\n▸ ID / número: *${ownNumber}*\n▸ Nombre: ${ownName || '—'}\n▸ Motivo: ${motivo}\n\n👉 *Responde con los días* (ej. \`60\`) o escribe \`si\` para 30 días.\n\n▸ O usa el comando directo:\n\`.licencia ${ownNumber} 60\``,
-    });
-  }
-}
 
 const PEND_FILE = path.join(DATA_DIR, 'pendiente.json');
 function leerPendiente() { try { return JSON.parse(fs.readFileSync(PEND_FILE, 'utf8')); } catch { return null; } }
@@ -109,11 +82,8 @@ function guardarPendiente(p) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.w
 function borrarPendiente() { try { fs.unlinkSync(PEND_FILE); } catch {} }
 
 export async function handleAdminReply(sock, msg, text) {
+  // ARREGLO: Solo importa que lo mande el dueño del teléfono (fromMe), no importa en qué chat esté.
   if (!isMaster() || !msg.key.fromMe) return false;
-
-  // 🔥 LA CORRECCIÓN: Solo leer respuestas si estamos en el chat privado del Master
-  const propioJid = `${MASTER_NUMBER}@s.whatsapp.net`;
-  if (msg.key.remoteJid !== propioJid) return false;
 
   const pend = leerPendiente();
   if (!pend || Date.now() - pend.ts > 24 * 3600 * 1000) return false;
@@ -142,9 +112,7 @@ export async function handleAdminReply(sock, msg, text) {
   borrarPendiente();
 
   const vence = exp ? dia(exp) : 'sin vencimiento';
-  await sock.sendMessage(msg.key.remoteJid, {
-    text: `✅ Aprobado *${pend.numero}* por *${dias} días* (vence: ${vence}).`,
-  }, { quoted: msg });
+  await sock.sendMessage(msg.key.remoteJid, { text: `✅ Aprobado *${pend.numero}* por *${dias} días* (vence: ${vence}).` }, { quoted: msg });
   return true;
 }
 
@@ -152,28 +120,9 @@ let leerRegistroExterno = () => ({});
 let guardarRegistroExterno = () => {};
 export function conectarRegistro(leer, guardar) { leerRegistroExterno = leer; guardarRegistroExterno = guardar; }
 
-export function pendienteDe(numero) {
-  const p = leerPendiente();
-  if (p && p.numero === numero) return p;
-  return null;
-}
-
-const ultimoAviso = new Map();
-export async function avisoNoAutorizado(sock, msg, idMostrado, motivo = { motivo: 'sin_licencia' }) {
-  const jid = msg.key.remoteJid;
-  const ahora = Date.now();
-  if (ahora - (ultimoAviso.get(jid) || 0) < 15000) return;
-  ultimoAviso.set(jid, ahora);
-  await sock.sendMessage(jid, { text: textoEstado(motivo, idMostrado) }, { quoted: msg });
-}
-
 export async function registrarPendienteDirecto(sock, numero, nombre) {
   const registro = leerRegistroExterno();
-  const yaExiste = registro[numero];
-  if (yaExiste && ultimoAviso.get(`solicitud:${numero}`) && Date.now() - ultimoAviso.get(`solicitud:${numero}`) < 12 * 3600 * 1000) return;
-  ultimoAviso.set(`solicitud:${numero}`, Date.now());
-
-  if (!yaExiste) {
+  if (!registro[numero]) {
     registro[numero] = { estado: 'pendiente', vence: null, ultimaAccion: new Date().toISOString() };
     guardarRegistroExterno(registro);
   }
@@ -181,16 +130,14 @@ export async function registrarPendienteDirecto(sock, numero, nombre) {
 
   if (MASTER_NUMBER) {
     await sock.sendMessage(`${MASTER_NUMBER}@s.whatsapp.net`, {
-      text: `╭─────────────────────────╮\n│  📩 *SOLICITUD DE ACCESO*  │\n╰─────────────────────────╯\n\n▸ Número: *${numero}*\n▸ Nombre: ${nombre || '—'}\n▸ Te escribió directo al bot\n\n👉 *Responde con los días* (ej. \`60\`) o escribe \`si\` para 30 días.\n\n▸ O usa el comando directo:\n\`.licencia ${numero} 60\``,
+      text: `╭─────────────────────────╮\n│  📩 *SOLICITUD DE ACCESO*  │\n╰─────────────────────────╯\n\n▸ Número: *${numero}*\n▸ Nombre: ${nombre || '—'}\n\n👉 *Responde con los días* o \`si\` para 30 días.\n\n\`.licencia ${numero} 60\``,
     });
   }
 }
 
 export async function handleLicenseToken(sock, msg, text) {
   const m = text.match(/LIC1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
-  if (!m) return false;
-  if (msg.key.fromMe) return true;
-  if (isMaster()) return true;
+  if (!m || msg.key.fromMe || isMaster()) return false;
 
   const pl = verificar(m[0]);
   if (!pl) return true;
@@ -199,25 +146,10 @@ export async function handleLicenseToken(sock, msg, text) {
   if (pl.n !== ownNumber) return true;
 
   const lic = leer();
-  const previo = verificar(lic.token);
-  if (previo && pl.ts <= previo.ts) return true;
+  if (verificar(lic.token) && pl.ts <= verificar(lic.token).ts) return true;
 
   lic.token = m[0];
   guardar(lic);
-
-  const propio = `${ownNumber}@s.whatsapp.net`;
-  const master = MASTER_NUMBER ? `${MASTER_NUMBER}@s.whatsapp.net` : null;
-  try {
-    if (pl.t === 'act') {
-      const vence = pl.exp ? dia(pl.exp) : 'Sin vencimiento';
-      await sock.sendMessage(propio, {
-        text: `╭─────────────────────────╮\n│ 🎉 *¡ACTIVACIÓN EXITOSA!* │\n╰─────────────────────────╯\n\nYa estás autorizado ✅\n▸ Vence: *${vence}*\n\n👉 Escribe *.menu* para empezar.`,
-      });
-      if (master) await sock.sendMessage(master, { text: `✅ *${ownNumber}* activó su licencia (vence: ${vence}).` });
-    } else if (pl.t === 'rev') {
-      await sock.sendMessage(propio, { text: `╭─────────────────────────╮\n│  🚫 *ACCESO SUSPENDIDO*  │\n╰─────────────────────────╯\n\nTu licencia fue cancelada por el administrador.` });
-      if (master) await sock.sendMessage(master, { text: `⛔ *${ownNumber}* quedó suspendido.` });
-    }
-  } catch {}
+  await sock.sendMessage(`${ownNumber}@s.whatsapp.net`, { text: `🎉 *¡ACTIVACIÓN EXITOSA!*\nEscribe *.menu*` });
   return true;
 }

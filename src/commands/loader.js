@@ -22,7 +22,11 @@ export async function loadCommands() {
 
 export async function handleMessage(sock, msg) {
   const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
-  const sender = (msg.key.participant || msg.key.remoteJid).split('@')[0].split(':')[0];
+  
+  // ARREGLO DEL LID: Recupera el número real
+  const rawSender = msg.key.participantAlt || msg.key.remoteJidAlt || msg.key.participant || msg.key.remoteJid;
+  const sender = rawSender.split('@')[0].split(':')[0];
+  
   const admins = (process.env.ADMIN_NUMBERS || '').split(',');
   const isAdmin = msg.key.fromMe || admins.includes(sender);
 
@@ -37,12 +41,10 @@ export async function handleMessage(sock, msg) {
 
   if (!cmd) return;
 
-  // 🛡️ PROTECCIÓN DE COMANDOS ADMIN
   if (cmd.category === 'admin' && !isAdmin) {
       return sock.sendMessage(msg.key.remoteJid, { text: '⛔ *ACCESO DENEGADO*\nNo tienes permisos de administrador para usar este comando.' }, { quoted: msg });
   }
 
-  // 🛡️ GATE DE LICENCIA (Solo para bots distribuidos)
   if (!isAdmin && !isMaster()) {
     const e = estadoLicencia();
     if (!e.ok) {
