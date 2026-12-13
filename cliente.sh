@@ -3,15 +3,16 @@ G="\e[1;32m"; Y="\e[1;33m"; C="\e[1;36m"; R="\e[1;31m"; N="\e[0m"
 
 while true; do
     clear
-    echo -e "${C}======================================${N}"
+    echo -e "${C}========================================${N}"
     echo -e "${C}   👑 PANEL DE ADMINISTRADOR VIP 👑${N}"
-    echo -e "${C}======================================${N}"
+    echo -e "${C}========================================${N}"
     echo -e "${G}[1]${N} 🔗 Crear y Vincular nuevo Cliente"
-    echo -e "${G}[2]${N} 📋 Ver Bots Activos (Clientes)"
-    echo -e "${G}[3]${N} ❌ Eliminar un Bot Silenciosamente"
-    echo -e "${G}[4]${N} 🔄 Reiniciar todos los Bots"
-    echo -e "${G}[5]${N} 🚪 Salir"
-    read -p "  ► Opción [1-5]: " op
+    echo -e "${G}[2]${N} 📋 Ver Estado de todos los Bots"
+    echo -e "${G}[3]${N} 📜 Ver Logs de un Bot (en tiempo real)"
+    echo -e "${G}[4]${N} 🔄 Reiniciar un Bot específico"
+    echo -e "${G}[5]${N} ❌ Eliminar un Bot (Cortar acceso)"
+    echo -e "${G}[6]${N} 🚪 Salir"
+    read -p "  ► Opción [1-6]: " op
 
     case $op in
         1)
@@ -24,7 +25,6 @@ while true; do
             SESSION_NAME=$SESSION_NAME WA_PAIRING_NUMBER=$NUMERO pm2 start src/index.js --name "bot_$NUMERO" > /dev/null 2>&1
             
             echo -e "  ${Y}[*] Esperando que WhatsApp genere el código...${N}"
-            
             CODE=""
             for i in {1..20}; do
                 sleep 2
@@ -40,11 +40,9 @@ while true; do
                 echo -e "${G}║${W}  🔑 CÓDIGO PARA $NOMBRE: ${G}║${N}"
                 echo -e "${G}║${C}                 $CODE                 ${G}║${N}"
                 echo -e "${G}╚════════════════════════════════════════════════════════╝${N}"
-                echo -e "\n  ${Y}👉 Envíale este código a tu cliente. Él debe ir a:${N}"
-                echo -e "  ${Y}   Ajustes > Dispositivos vinculados > Vincular con número.${N}"
-                echo -e "\n  ${C}Al vincular, el bot le enviará un mensaje de 'Activación Exitosa'.${N}"
+                echo -e "\n  ${Y}👉 Envíale este código a tu cliente.${N}"
             else
-                echo -e "  ${R}❌ No se pudo generar el código. Revisa los logs.${N}"
+                echo -e "  ${R}❌ No se pudo generar el código.${N}"
             fi
             read -p "  Presiona Enter para volver..."
             ;;
@@ -53,18 +51,25 @@ while true; do
             read -p "  Presiona Enter para volver..."
             ;;
         3)
+            read -p "  ► Número del bot para ver logs (ej. 50588888888): " NUM_LOG
+            clear
+            echo -e "${Y}Mostrando logs de bot_$NUM_LOG (Ctrl+C para salir)...${N}"
+            pm2 logs "bot_$NUM_LOG"
+            read -p "  Presiona Enter para volver..."
+            ;;
+        4)
+            read -p "  ► Número del bot a reiniciar: " NUM_RES
+            pm2 restart "bot_$NUM_RES"
+            echo -e "  ${G}✅ Bot $NUM_RES reiniciado.${N}"
+            read -p "  Presiona Enter para volver..."
+            ;;
+        5)
             read -p "  ► Número del bot a ELIMINAR (ej. 50588888888): " DEL_NUM
-            echo -e "  ${Y}Borrando sesión y apagando bot...${N}"
             pm2 delete "bot_$DEL_NUM" > /dev/null 2>&1
             rm -rf /root/moises_bot/sessions/session_client_$DEL_NUM
             echo -e "  ${G}✅ Bot $DEL_NUM eliminado silenciosamente.${N}"
             read -p "  Presiona Enter para volver..."
             ;;
-        4)
-            pm2 restart all
-            echo -e "  ${G}✅ Todos los bots reiniciados.${N}"
-            read -p "  Presiona Enter para volver..."
-            ;;
-        5) exit 0 ;;
+        6) exit 0 ;;
     esac
 done
